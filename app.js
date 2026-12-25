@@ -11,6 +11,14 @@ const SHEETS_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gvi
 // Last sheet response, kept so repeat visits render without waiting for the network
 const CACHE_KEY = 'mtgxatla-sheet-v1';
 
+// Apps Script web app that writes to the sheet (see apps-script/Code.gs).
+// This URL is public; changes also need the key, which is only kept on the user's device.
+// While it is empty the page is read-only.
+const EDIT_URL = '';
+const EDIT_KEY_STORAGE = 'mtgxatla-edit-key';
+
+const STATUS_LABELS = { owned: 'Obtenida', pending: 'En proceso', missing: 'Faltante' };
+
 const PLACEHOLDER_IMAGE = 'data:image/svg+xml,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680">' +
     '<rect width="100%" height="100%" fill="#d9d1c6"/>' +
@@ -23,6 +31,9 @@ let filteredCards = [];
 let viewMode = 'grid';
 let modalCard = null;
 let copyResetTimer = null;
+let saving = false;
+let saveCount = 0;          // Lets a slow initial load notice that a save made it outdated
+let pendingChanges = null;  // Changes waiting for the user to enter the key
 
 // Built card elements, reused when filtering or switching views
 const elementCache = { grid: new Map(), list: new Map() };
@@ -59,6 +70,8 @@ function setupEventListeners() {
 
     document.getElementById('modal-flip').addEventListener('click', flipModalCard);
     document.getElementById('modal-copy').addEventListener('click', copyModalName);
+
+    setupEditListeners();
 
     // Close modal on outside click
     document.getElementById('card-modal').addEventListener('click', (e) => {
@@ -108,10 +121,10 @@ async function loadData() {
     showLoading(!hasCachedCards);
 
     try {
-        const response = await fetch(SHEETS_URL);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const text = await response.text();
+        const savesBefore = saveCount;
+        const text = await fetchSheet();
 
+        if (saveCount !== savesBefore) return; // The user saved meanwhile: this copy is outdated
         if (!hasCachedCards || text !== cached) {
             if (!showCards(text)) throw new Error('Unexpected response from Google Sheets');
             writeCache(text);
@@ -123,6 +136,12 @@ async function loadData() {
         document.getElementById('loading').classList.add('hidden');
         showError();
     }
+}
+
+async function fetchSheet() {
+    const response = await fetch(SHEETS_URL);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.text();
 }
 
 // Parse a sheet response and render it. Returns false if it can't be parsed.
@@ -148,6 +167,7 @@ function parseCards(text) {
 
     return data.table.rows.map((row, index) => {
         const cells = row.c;
+        const status = parseStatus(getCellValue(cells[COLUMNS.OWNED]));
         return {
             id: index,
             number: getCellValue(cells[COLUMNS.NUMBER]),
@@ -155,7 +175,8 @@ function parseCards(text) {
             rarity: getCellValue(cells[COLUMNS.RARITY]),
             color: getCellValue(cells[COLUMNS.COLOR]),
             type: getCellValue(cells[COLUMNS.TYPE]),
-            owned: parseOwned(getCellValue(cells[COLUMNS.OWNED])),
+            status,
+            owned: status === 'owned',
             quantity: parseInt(getCellValue(cells[COLUMNS.QUANTITY])) || 0,
             foil: parseFoil(getCellValue(cells[COLUMNS.FOIL])),
             notes: getCellValue(cells[COLUMNS.NOTES]),
@@ -189,11 +210,13 @@ function getCellValue(cell) {
     return cell.v !== null && cell.v !== undefined ? String(cell.v) : '';
 }
 
-// Parse owned field (handles "Si", "Sí", "Yes", "1", true, etc.)
-function parseOwned(value) {
-    if (!value) return false;
+// Parse the "Tengo" field into 'owned' ("Si", "Sí", "Yes", "1", true, etc.),
+// 'pending' ("En proceso": being bought) or 'missing'
+function parseStatus(value) {
     const normalized = String(value).toLowerCase().trim();
-    return ['si', 'sí', 'yes', '1', 'true', 'x'].includes(normalized);
+    if (['si', 'sí', 'yes', '1', 'true', 'x'].includes(normalized)) return 'owned';
+    if (normalized === 'en proceso') return 'pending';
+    return 'missing';
 }
 
 // Parse foil field
@@ -218,6 +241,11 @@ function updateTotalStats() {
     document.getElementById('owned-count').textContent = owned;
     document.getElementById('total-count').textContent = total;
     document.getElementById('total-percentage').textContent = percentage;
+
+    const pending = allCards.filter(card => card.status === 'pending').length;
+    const pendingCount = document.getElementById('pending-count');
+    pendingCount.textContent = `${pending} en proceso`;
+    pendingCount.classList.toggle('hidden', pending === 0);
 }
 
 // Update rarity statistics
@@ -283,10 +311,7 @@ function applyFilters() {
         }
 
         // Owned filter
-        if (ownedFilter === 'owned' && !card.owned) {
-            return false;
-        }
-        if (ownedFilter === 'missing' && card.owned) {
+        if (ownedFilter !== 'all' && card.status !== ownedFilter) {
             return false;
         }
 
@@ -383,7 +408,7 @@ function createCardElement(card) {
 
     // Build class list
     let classes = ['card-slot'];
-    classes.push(card.owned ? 'owned' : 'missing');
+    classes.push(card.status);
     if (card.foil && card.owned) {
         classes.push('foil');
     }
@@ -422,6 +447,13 @@ function createCardElement(card) {
         numberBadge.className = 'card-number';
         numberBadge.textContent = `#${card.number}`;
         div.appendChild(numberBadge);
+    }
+
+    if (card.status === 'pending') {
+        const pendingBadge = document.createElement('span');
+        pendingBadge.className = 'pending-badge';
+        pendingBadge.textContent = STATUS_LABELS.pending;
+        div.appendChild(pendingBadge);
     }
 
     // Rarity indicator
@@ -496,8 +528,8 @@ function createListRow(card) {
     row.appendChild(rarity);
 
     const status = document.createElement('span');
-    status.className = `row-owned ${card.owned ? 'owned' : 'missing'}`;
-    status.textContent = card.owned ? 'Obtenida' : 'Faltante';
+    status.className = `row-owned ${card.status}`;
+    status.textContent = STATUS_LABELS[card.status];
     row.appendChild(status);
 
     return row;
@@ -545,16 +577,186 @@ function openModal(card) {
     rarityBadge.textContent = card.rarity;
     rarityBadge.className = `rarity-badge ${normalizeRarity(card.rarity).toLowerCase()}`;
 
-    const ownedStatus = document.getElementById('modal-owned-status');
-    ownedStatus.textContent = card.owned ? '✓ En tu colección' : '✗ No la tienes';
-    ownedStatus.className = card.owned ? 'owned' : 'missing';
-
-    document.getElementById('modal-quantity').textContent = card.owned ? `Cantidad: ${card.quantity}` : '';
-    document.getElementById('modal-foil').textContent = card.foil ? '✨ Versión Foil' : '';
-    document.getElementById('modal-notes').textContent = card.notes ? `Notas: ${card.notes}` : '';
+    showModalStatus(card);
+    showEditPanel('actions');
 
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+}
+
+function showModalStatus(card) {
+    const ownedStatus = document.getElementById('modal-owned-status');
+    ownedStatus.textContent = {
+        owned: '✓ En tu colección',
+        pending: '⏳ En proceso de compra',
+        missing: '✗ No la tienes'
+    }[card.status];
+    ownedStatus.className = card.status;
+
+    document.getElementById('modal-quantity').textContent = card.owned ? `Cantidad: ${card.quantity}` : '';
+    document.getElementById('modal-foil').textContent = card.owned && card.foil ? '✨ Versión Foil' : '';
+    document.getElementById('modal-notes').textContent = card.notes ? `Notas: ${card.notes}` : '';
+}
+
+// Editing: change a card's status from its detail
+
+function setupEditListeners() {
+    document.getElementById('mark-pending').addEventListener('click', () => saveCard({ status: 'pending' }));
+    document.getElementById('mark-missing').addEventListener('click', () => saveCard({ status: 'missing' }));
+    document.getElementById('mark-owned').addEventListener('click', openOwnedForm);
+    document.getElementById('owned-cancel').addEventListener('click', () => showEditPanel('actions'));
+    document.getElementById('key-cancel').addEventListener('click', () => {
+        // Go back to the form if there is one half done, so nothing typed is lost
+        showEditPanel(pendingChanges.status === 'owned' ? 'owned-form' : 'actions');
+    });
+    document.getElementById('owned-remove').addEventListener('click', () => {
+        if (confirm('¿Marcar esta carta como faltante? Se borran la cantidad y el foil.')) {
+            saveCard({ status: 'missing' });
+        }
+    });
+
+    document.getElementById('owned-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveCard({
+            status: 'owned',
+            quantity: Number(document.getElementById('owned-quantity').value),
+            foil: document.getElementById('owned-foil').checked,
+            notes: document.getElementById('owned-notes').value.trim()
+        });
+    });
+
+    document.getElementById('key-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveCard(pendingChanges, document.getElementById('edit-key').value.trim());
+    });
+}
+
+// Show one of the edit panels: 'actions', 'owned-form' or 'key-form'
+function showEditPanel(panel) {
+    document.getElementById('modal-edit').classList.toggle('hidden', !EDIT_URL);
+    ['actions', 'owned-form', 'key-form'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== panel);
+    });
+    showEditMessage('');
+
+    if (panel === 'actions') {
+        document.getElementById('mark-pending').classList.toggle('hidden', modalCard.status !== 'missing');
+        document.getElementById('mark-missing').classList.toggle('hidden', modalCard.status !== 'pending');
+        document.getElementById('mark-owned').textContent = modalCard.owned ? 'Editar' : 'Ya la tengo';
+    }
+}
+
+function openOwnedForm() {
+    document.getElementById('owned-quantity').value = Math.max(modalCard.quantity, 1);
+    document.getElementById('owned-foil').checked = modalCard.owned && modalCard.foil;
+    document.getElementById('owned-notes').value = modalCard.notes;
+    document.getElementById('owned-remove').classList.toggle('hidden', !modalCard.owned);
+    showEditPanel('owned-form');
+}
+
+function askForKey(changes, message) {
+    pendingChanges = changes;
+    showEditPanel('key-form');
+    showEditMessage(message);
+    const input = document.getElementById('edit-key');
+    input.value = '';
+    input.focus();
+}
+
+function showEditMessage(text) {
+    document.getElementById('edit-message').textContent = text;
+}
+
+function setSaving(value) {
+    saving = value;
+    document.querySelectorAll('#modal-edit button, #modal-edit input, #modal-edit textarea').forEach(control => {
+        control.disabled = value;
+    });
+    if (value) showEditMessage('Guardando…');
+}
+
+// Save changes to the open card in the sheet, and update the page once they are stored
+async function saveCard(changes, key = readEditKey()) {
+    if (saving) return;
+    if (!key) {
+        askForKey(changes, '');
+        return;
+    }
+
+    const card = modalCard;
+    let result;
+    setSaving(true);
+    try {
+        // A plain string body avoids a CORS preflight, which Apps Script can't answer
+        const response = await fetch(EDIT_URL, {
+            method: 'POST',
+            body: JSON.stringify({ key, number: card.number, name: card.name, ...changes }),
+            signal: AbortSignal.timeout(30000)
+        });
+        result = await response.json();
+    } catch (error) {
+        console.error('Error saving card:', error);
+        result = { ok: false, error: 'no_response' };
+    }
+    setSaving(false);
+
+    if (result.ok) {
+        writeEditKey(key);
+        applySavedChanges(card, changes);
+    } else if (result.error === 'bad_key') {
+        writeEditKey('');
+        askForKey(changes, 'La clave no es correcta.');
+    } else {
+        showEditMessage({
+            no_response: 'No hubo respuesta. Revisa tu conexión y recarga la página para ver si se guardó.',
+            card_not_found: 'No encontré esta carta en tu hoja. Recarga la página e inténtalo de nuevo.',
+            key_not_configured: 'Falta escribir tu clave en el script de Google.'
+        }[result.error] || 'No se pudo guardar. Inténtalo de nuevo.');
+    }
+}
+
+function applySavedChanges(savedCard, changes) {
+    saveCount++;
+    // The collection may have been reloaded since the card was opened
+    const card = allCards.find(c => c.number === savedCard.number && c.name === savedCard.name) || savedCard;
+    card.status = changes.status;
+    card.owned = changes.status === 'owned';
+    card.quantity = card.owned ? changes.quantity : 0;
+    card.foil = card.owned && changes.foil;
+    if (changes.notes !== undefined) card.notes = changes.notes;
+
+    elementCache.grid.delete(card.id);
+    elementCache.list.delete(card.id);
+    updateStats();
+    applyFilters();
+
+    modalCard = card;
+    showModalStatus(card);
+    showEditPanel('actions');
+    showEditMessage('Guardado ✓');
+
+    // Refresh the stored copy, so the next visit doesn't start with the old status
+    fetchSheet().then(text => {
+        parseCards(text); // Throws if the response is not a valid sheet
+        writeCache(text);
+    }).catch(error => console.error('Error refreshing cache:', error));
+}
+
+function readEditKey() {
+    try {
+        return localStorage.getItem(EDIT_KEY_STORAGE) || '';
+    } catch (error) {
+        return '';
+    }
+}
+
+function writeEditKey(key) {
+    try {
+        if (key) localStorage.setItem(EDIT_KEY_STORAGE, key);
+        else localStorage.removeItem(EDIT_KEY_STORAGE);
+    } catch (error) {
+        // Ignore: the key will be asked for again
+    }
 }
 
 // Load the card faces and enable flipping when there is a back
@@ -628,6 +830,7 @@ function showCopyStatus(status) {
 
 // Close modal
 function closeModal() {
+    if (saving) return; // Stay open so the result is seen
     modalCard = null;
     document.getElementById('card-modal').classList.add('hidden');
     document.body.style.overflow = '';

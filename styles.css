@@ -40,6 +40,9 @@
     --uncommon-color: #858585;
     --rare-color: #d4a843;
     --mythic-color: #ea3601;
+
+    /* Card being bought */
+    --pending-color: #1f6691;
 }
 
 body {
@@ -226,6 +229,12 @@ main {
     color: var(--text-muted);
     margin-top: 0.3rem;
     letter-spacing: 1px;
+}
+
+.pending-count {
+    color: var(--pending-color);
+    font-size: 0.8rem;
+    font-weight: 600;
 }
 
 /* Rarity Stats Row - Inline */
@@ -560,6 +569,11 @@ main {
     border-color: transparent;
 }
 
+.card-row .row-owned.pending {
+    background: var(--pending-color);
+    color: var(--text-white);
+}
+
 .card-slot img {
     display: block;
     width: 100%;
@@ -660,6 +674,25 @@ main {
     stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
+}
+
+/* Card being bought: lighter than a missing one, but not in full color */
+.card-slot.pending img {
+    filter: grayscale(75%) brightness(0.75);
+}
+
+.card-slot .pending-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 5;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--pending-color);
+    color: var(--text-white);
+    font-size: 0.68rem;
+    font-weight: 700;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
 }
 
 /* Missing card style */
@@ -1260,6 +1293,100 @@ main {
 
 .modal-status .missing {
     color: var(--primary-red);
+}
+
+.modal-status .pending {
+    color: var(--pending-color);
+}
+
+/* Edit a card from its detail */
+.modal-edit {
+    margin-top: 1rem;
+}
+
+.edit-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.edit-button {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-light);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.edit-button.primary {
+    border-color: transparent;
+    background: var(--primary-red-dark);
+    color: var(--text-white);
+}
+
+.edit-button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.modal-edit :focus-visible {
+    outline: 3px solid var(--primary-red);
+    outline-offset: 2px;
+}
+
+.edit-field,
+.edit-check {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.edit-check {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+}
+
+.edit-check input {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--primary-red-dark);
+}
+
+/* 16px text keeps iPhone from zooming in when a field is tapped */
+.edit-field input,
+.edit-field textarea {
+    display: block;
+    width: 100%;
+    margin-top: 0.3rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-light);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    resize: vertical;
+}
+
+.edit-hint {
+    margin-bottom: 0.75rem;
+    color: var(--text-gray);
+    font-size: 0.8rem;
+}
+
+.edit-message {
+    margin-top: 0.6rem;
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
 /* Footer */
