@@ -273,7 +273,7 @@ function applyFilters() {
     const rarityFilter = document.getElementById('filter-rarity').value;
     const ownedFilter = document.getElementById('filter-owned').value;
     const colorFilter = document.getElementById('filter-color').value;
-    const searchTerm = document.getElementById('search-input').value.toLowerCase();
+    const searchTerm = document.getElementById('search-input').value.toLowerCase().trim();
 
     filteredCards = allCards.filter(card => {
         // Rarity filter
@@ -298,7 +298,7 @@ function applyFilters() {
         }
 
         // Search filter
-        if (searchTerm && !card.name.toLowerCase().includes(searchTerm)) {
+        if (searchTerm && !matchesSearch(card, searchTerm)) {
             return false;
         }
 
@@ -306,6 +306,12 @@ function applyFilters() {
     });
 
     renderBinder();
+}
+
+// Match by name, or by card number ("297" or "#297")
+function matchesSearch(card, searchTerm) {
+    return card.name.toLowerCase().includes(searchTerm)
+        || `#${card.number}`.startsWith(searchTerm.startsWith('#') ? searchTerm : `#${searchTerm}`);
 }
 
 // Normalize color
