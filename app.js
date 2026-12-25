@@ -369,7 +369,17 @@ function createCardElement(card) {
     img.loading = 'lazy'; // Must be set before src, or the image loads right away
     img.decoding = 'async';
     setCardImage(img, card.imageUrl);
-    div.appendChild(img);
+
+    const backUrl = getBackImageUrl(card);
+    if (backUrl) {
+        const faces = document.createElement('div');
+        faces.className = 'slot-faces';
+        faces.appendChild(img);
+        div.appendChild(faces);
+        div.appendChild(createSlotFlipButton(card, faces, backUrl));
+    } else {
+        div.appendChild(img);
+    }
 
     // Foil overlay (for holographic effect)
     if (card.foil && card.owned) {
@@ -393,6 +403,48 @@ function createCardElement(card) {
     div.appendChild(rarityIndicator);
 
     return div;
+}
+
+// Small button that flips a double-faced card in place, without opening the detail
+function createSlotFlipButton(card, faces, backUrl) {
+    const [frontName, backName] = card.name.split(' // ');
+    let back = null;
+    let flipped = false;
+
+    // The back is only downloaded once the user is about to flip the card
+    const loadBack = () => {
+        if (back) return;
+        back = document.createElement('img');
+        back.className = 'slot-back';
+        back.alt = backName;
+        setCardImage(back, backUrl);
+        faces.appendChild(back);
+    };
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'slot-flip';
+    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14.3 4L20 15m0 5v-5h-5"/></svg>';
+
+    const updateLabel = () => {
+        const label = `Voltear: ver ${flipped ? frontName : backName}`;
+        button.setAttribute('aria-label', label);
+        button.title = label;
+    };
+    updateLabel();
+
+    button.addEventListener('pointerenter', loadBack);
+    button.addEventListener('focus', loadBack);
+    button.addEventListener('click', async (e) => {
+        e.stopPropagation(); // Don't open the detail
+        loadBack();
+        flipped = !flipped;
+        updateLabel();
+        await back.decode().catch(() => {}); // Avoid turning to a blank face
+        faces.classList.toggle('flipped', flipped);
+    });
+
+    return button;
 }
 
 function createListRow(card) {
