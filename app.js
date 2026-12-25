@@ -53,6 +53,7 @@ function setupEventListeners() {
     document.getElementById('filter-owned').addEventListener('change', applyFilters);
     document.getElementById('filter-color').addEventListener('change', applyFilters);
     document.getElementById('search-input').addEventListener('input', debounce(applyFilters, 300));
+    document.getElementById('clear-filters').addEventListener('click', clearFilters);
     document.getElementById('view-grid').addEventListener('click', () => setViewMode('grid'));
     document.getElementById('view-list').addEventListener('click', () => setViewMode('list'));
 
@@ -305,7 +306,26 @@ function applyFilters() {
         return true;
     });
 
+    updateFilterNotice();
     renderBinder();
+}
+
+// Tell the user when filters are hiding cards, so gaps in the numbering make sense
+function updateFilterNotice() {
+    const search = document.getElementById('search-input').value.trim();
+    let text = `Mostrando ${filteredCards.length} de ${allCards.length} cartas`;
+    if (search) text += ` que coinciden con "${search}"`;
+
+    document.getElementById('filter-notice-text').textContent = text;
+    document.getElementById('filter-notice').classList.toggle('hidden', filteredCards.length === allCards.length);
+}
+
+function clearFilters() {
+    ['filter-rarity', 'filter-owned', 'filter-color'].forEach(id => {
+        document.getElementById(id).value = 'all';
+    });
+    document.getElementById('search-input').value = '';
+    applyFilters();
 }
 
 // Match by name, or by card number ("297" or "#297")

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MTG x Avatar: The Last Airbender - Collection Tracker</title>
     <!-- Change ?v= (here and on app.js) with every release, so browsers never mix old and new files -->
-    <link rel="stylesheet" href="styles.css?v=20261225-4">
+    <link rel="stylesheet" href="styles.css?v=20261225-5">
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
     <link rel="preconnect" href="https://cards.scryfall.io">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -134,6 +134,12 @@
             </div>
         </section>
 
+        <!-- Shown only while a filter or search hides cards -->
+        <div id="filter-notice" class="filter-notice hidden">
+            <span id="filter-notice-text" role="status"></span>
+            <button type="button" id="clear-filters">Ver todas</button>
+        </div>
+
         <!-- Binder Section -->
         <section id="binder" class="binder-section">
             <div id="binder-grid" class="binder-grid">
@@ -203,6 +209,6 @@
         </div>
     </footer>
 
-    <script src="app.js?v=20261225-4" defer></script>
+    <script src="app.js?v=20261225-5" defer></script>
 </body>
 </html>

@@ -383,6 +383,33 @@ main {
     color: var(--text-muted);
 }
 
+.filter-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1.25rem;
+    color: var(--text-light);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.filter-notice button {
+    padding: 0.45rem 1rem;
+    border: none;
+    border-radius: 999px;
+    background: var(--primary-red);
+    color: var(--text-white);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.filter-notice button:focus-visible {
+    outline: 3px solid var(--primary-red-dark);
+    outline-offset: 2px;
+}
+
 /* Binder Section */
 .binder-section {
     margin-bottom: 2rem;
