@@ -43,7 +43,7 @@
 }
 
 body {
-    font-family: 'Montserrat', 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background:
         linear-gradient(180deg, rgba(239, 232, 222, 0.85) 0%, rgba(239, 232, 222, 0.95) 100%),
         url('https://images.ctfassets.net/s5n2t79q9icq/7cG61SMgdr7tiyXIVx9MZk/e7ba20e0316166c6166c0b2abcbbb412/iDEX9UWQaz.jpg');
@@ -471,13 +471,6 @@ main {
     color: var(--text-white);
 }
 
-.card-row .row-price {
-    font-weight: 600;
-    color: var(--text-light);
-    min-width: 70px;
-    text-align: right;
-}
-
 @media (max-width: 600px) {
     .card-row {
         flex-direction: column;
@@ -501,6 +494,8 @@ main {
     background: var(--bg-card);
     border: none;
     --rarity-glow: transparent;
+    /* Skip layout and paint for cards outside the viewport */
+    content-visibility: auto;
 }
 
 .card-slot.rarity-common {
@@ -692,6 +687,11 @@ main {
     mix-blend-mode: screen;
     background-size: 200% 200%;
     animation: foilShift 8s ease-in-out infinite;
+    animation-play-state: paused;
+}
+
+.card-slot.foil:hover .foil-overlay {
+    animation-play-state: running;
 }
 
 .card-slot.foil .foil-overlay::after {
@@ -717,16 +717,6 @@ main {
 
 .card-slot.foil:hover .foil-overlay::after {
     animation: foilHoverSweep 3s ease-in-out 1;
-}
-
-@keyframes foilBorderPulse {
-    0%,
-    100% {
-        opacity: 0.65;
-    }
-    45% {
-        opacity: 1;
-    }
 }
 
 @keyframes foilShift {
@@ -951,10 +941,6 @@ main {
         padding: 1.25rem;
     }
 
-    .modal-body img {
-        max-width: 240px;
-    }
-
     .modal-close {
         width: 34px;
         height: 34px;
@@ -963,23 +949,92 @@ main {
         right: 0.75rem;
     }
 
-    .modal-prices p,
     .modal-status p {
         font-size: 0.85rem;
     }
 }
 
-.modal-body img {
+.flip-card {
+    display: block;
+    flex: 0 1 300px;
+    align-self: flex-start;
     width: 100%;
     max-width: 300px;
-    border-radius: 10px;
-    margin: 0 auto 1rem;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    perspective: 1200px;
 }
 
-@media (min-width: 600px) {
-    .modal-body img {
-        margin: 0;
+.flip-card:disabled {
+    cursor: default;
+}
+
+.flip-card:focus-visible {
+    outline: 3px solid var(--primary-red);
+    outline-offset: 4px;
+    border-radius: 10px;
+}
+
+.flip-card-inner {
+    display: block;
+    position: relative;
+    aspect-ratio: 488 / 680;
+    transform-style: preserve-3d;
+    transition: transform 0.6s ease;
+}
+
+.flip-card.flipped .flip-card-inner {
+    transform: rotateY(180deg);
+}
+
+.flip-card-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+}
+
+.flip-card-back {
+    transform: rotateY(180deg);
+}
+
+.flip-card:disabled .flip-card-back,
+.flip-card:disabled .flip-card-hint {
+    display: none;
+}
+
+.flip-card-hint {
+    display: block;
+    margin-top: 1rem;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    background: var(--primary-red);
+    color: var(--text-white);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+@media (max-width: 599px) {
+    .flip-card {
+        flex: none;
+        max-width: 240px;
+        align-self: center;
+        margin-bottom: 1.25rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flip-card-inner {
+        transition: none;
     }
 }
 
@@ -991,6 +1046,7 @@ main {
     font-family: 'Cinzel', serif;
     color: #000000;
     margin-bottom: 0.5rem;
+    padding-right: 2.5rem; /* Keep clear of the close button */
     font-size: 1.4rem;
 }
 
@@ -1007,8 +1063,7 @@ main {
     margin-bottom: 1.5rem;
 }
 
-.rarity-badge,
-.color-badge {
+.rarity-badge {
     padding: 5px 12px;
     border-radius: 15px;
     font-size: 0.8rem;
@@ -1020,32 +1075,6 @@ main {
 .rarity-badge.uncommon { background: var(--uncommon-color); color: var(--bg-dark); }
 .rarity-badge.rare { background: var(--rare-color); color: var(--bg-dark); }
 .rarity-badge.mythic { background: var(--mythic-color); color: var(--text-white); }
-
-.color-badge {
-    background: var(--bg-darker);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--text-light);
-}
-
-.modal-prices {
-    background: var(--bg-darker);
-    padding: 1rem;
-    border-radius: 8px;
-    margin-bottom: 1rem;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.modal-prices p {
-    margin-bottom: 0.4rem;
-    display: flex;
-    justify-content: space-between;
-    font-family: 'Montserrat', sans-serif;
-    font-size: 0.9rem;
-}
-
-.modal-prices p:last-child {
-    margin-bottom: 0;
-}
 
 .modal-status {
     background: var(--bg-darker);

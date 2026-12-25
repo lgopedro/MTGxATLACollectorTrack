@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MTG x Avatar: The Last Airbender - Collection Tracker</title>
     <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://docs.google.com" crossorigin>
+    <link rel="preconnect" href="https://cards.scryfall.io">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&family=Open+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="https://gatherer-static.wizards.com/set_symbols/TLA/TLA.png">
 </head>
 <body>
@@ -156,18 +158,21 @@
         <div class="modal-content">
             <button class="modal-close" onclick="closeModal()">&times;</button>
             <div class="modal-body">
-                <img id="modal-image" src="" alt="">
+                <button type="button" id="modal-flip" class="flip-card" aria-pressed="false" disabled>
+                    <span class="flip-card-inner">
+                        <img id="modal-image" class="flip-card-face" alt="">
+                        <img id="modal-image-back" class="flip-card-face flip-card-back" alt="">
+                    </span>
+                    <span class="flip-card-hint">
+                        <span aria-hidden="true">&#8635;</span>
+                        <span id="modal-flip-label">Ver reverso</span>
+                    </span>
+                </button>
                 <div class="modal-info">
                     <h2 id="modal-name"></h2>
                     <p id="modal-type"></p>
                     <div class="modal-details">
                         <span id="modal-rarity" class="rarity-badge"></span>
-                        <span id="modal-color" class="color-badge"></span>
-                        <span id="modal-mana"></span>
-                    </div>
-                    <div class="modal-prices">
-                        <p>Precio USD: <span id="modal-price"></span></p>
-                        <p>Precio Foil: <span id="modal-price-foil"></span></p>
                     </div>
                     <div class="modal-status">
                         <p id="modal-owned-status"></p>
@@ -190,6 +195,6 @@
         </div>
     </footer>
 
-    <script src="app.js"></script>
+    <script src="app.js" defer></script>
 </body>
 </html>

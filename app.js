@@ -2,31 +2,42 @@
 const SPREADSHEET_ID = '1besJUzbnISGH7oHSEEKsVwdXiVlFSZJAGfr4JsorxJM';
 const SHEET_NAME = 'Sheet1'; // Adjust if your sheet has a different name
 
-// Google Sheets public CSV export URL
-const SHEETS_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json`;
+// Only request the columns the page uses (prices and mana cost are left out)
+const SHEET_QUERY = 'select A,B,C,D,E,K,L,M,N,O';
+
+// Google Sheets public JSON export URL
+const SHEETS_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&tq=${encodeURIComponent(SHEET_QUERY)}`;
+
+// Last sheet response, kept so repeat visits render without waiting for the network
+const CACHE_KEY = 'mtgxatla-sheet-v1';
+
+const PLACEHOLDER_IMAGE = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680">' +
+    '<rect width="100%" height="100%" fill="#d9d1c6"/>' +
+    '<text x="50%" y="50%" text-anchor="middle" font-family="sans-serif" font-size="32" fill="#6b7078">Sin imagen</text></svg>'
+);
 
 // State
 let allCards = [];
 let filteredCards = [];
 let viewMode = 'grid';
+let modalCard = null;
 
-// Column mapping (adjust indices based on your sheet structure)
+// Built card elements, reused when filtering or switching views
+const elementCache = { grid: new Map(), list: new Map() };
+
+// Column positions, in the order requested by SHEET_QUERY
 const COLUMNS = {
     NUMBER: 0,      // Número
     NAME: 1,        // Nombre
     RARITY: 2,      // Rareza
     COLOR: 3,       // Color
     TYPE: 4,        // Tipo
-    MANA_COST: 5,   // Coste de Maná
-    CMC: 6,         // CMC
-    SET: 7,         // Set
-    PRICE_USD: 8,   // Precio USD
-    PRICE_FOIL: 9,  // Precio USD Foil
-    OWNED: 10,      // Tengo
-    QUANTITY: 11,   // Cantidad
-    FOIL: 12,       // Foil
-    NOTES: 13,      // Notas
-    IMAGE_URL: 14   // URL Imagen
+    OWNED: 5,       // Tengo
+    QUANTITY: 6,    // Cantidad
+    FOIL: 7,        // Foil
+    NOTES: 8,       // Notas
+    IMAGE_URL: 9    // URL Imagen
 };
 
 // Initialize
@@ -43,6 +54,8 @@ function setupEventListeners() {
     document.getElementById('search-input').addEventListener('input', debounce(applyFilters, 300));
     document.getElementById('view-grid').addEventListener('click', () => setViewMode('grid'));
     document.getElementById('view-list').addEventListener('click', () => setViewMode('list'));
+
+    document.getElementById('modal-flip').addEventListener('click', flipModalCard);
 
     // Close modal on outside click
     document.getElementById('card-modal').addEventListener('click', (e) => {
@@ -83,57 +96,87 @@ function debounce(func, wait) {
     };
 }
 
-// Load data from Google Sheets
+// Load data from Google Sheets, showing the cached copy first when there is one
 async function loadData() {
-    showLoading(true);
     hideError();
+
+    const cached = readCache();
+    const hasCachedCards = cached !== null && showCards(cached);
+    showLoading(!hasCachedCards);
 
     try {
         const response = await fetch(SHEETS_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const text = await response.text();
 
-        // Parse the JSONP response from Google Sheets
-        const jsonStart = text.indexOf('{');
-        const jsonEnd = text.lastIndexOf('}') + 1;
-        const jsonString = text.substring(jsonStart, jsonEnd);
-        const data = JSON.parse(jsonString);
-
-        // Extract rows from the response
-        const rows = data.table.rows;
-
-        // Skip header row and parse data
-        allCards = rows.slice(0).map((row, index) => {
-            const cells = row.c;
-            return {
-                id: index,
-                number: getCellValue(cells[COLUMNS.NUMBER]),
-                name: getCellValue(cells[COLUMNS.NAME]),
-                rarity: getCellValue(cells[COLUMNS.RARITY]),
-                color: getCellValue(cells[COLUMNS.COLOR]),
-                type: getCellValue(cells[COLUMNS.TYPE]),
-                manaCost: getCellValue(cells[COLUMNS.MANA_COST]),
-                cmc: getCellValue(cells[COLUMNS.CMC]),
-                set: getCellValue(cells[COLUMNS.SET]),
-                priceUsd: getCellValue(cells[COLUMNS.PRICE_USD]),
-                priceFoil: getCellValue(cells[COLUMNS.PRICE_FOIL]),
-                owned: parseOwned(getCellValue(cells[COLUMNS.OWNED])),
-                quantity: parseInt(getCellValue(cells[COLUMNS.QUANTITY])) || 0,
-                foil: parseFoil(getCellValue(cells[COLUMNS.FOIL])),
-                notes: getCellValue(cells[COLUMNS.NOTES]),
-                imageUrl: getCellValue(cells[COLUMNS.IMAGE_URL])
-            };
-        }).filter(card => card.name); // Filter out empty rows
-
-        filteredCards = [...allCards];
-
-        updateStats();
-        renderBinder();
+        if (!hasCachedCards || text !== cached) {
+            if (!showCards(text)) throw new Error('Unexpected response from Google Sheets');
+            writeCache(text);
+        }
         showLoading(false);
-
     } catch (error) {
         console.error('Error loading data:', error);
-        showLoading(false);
+        if (hasCachedCards) return; // Keep showing the last known collection
+        document.getElementById('loading').classList.add('hidden');
         showError();
+    }
+}
+
+// Parse a sheet response and render it. Returns false if it can't be parsed.
+function showCards(text) {
+    let cards;
+    try {
+        cards = parseCards(text);
+    } catch (error) {
+        return false;
+    }
+
+    allCards = cards;
+    elementCache.grid.clear();
+    elementCache.list.clear();
+    updateStats();
+    applyFilters();
+    return true;
+}
+
+// Parse the JSONP response from Google Sheets into cards sorted by number
+function parseCards(text) {
+    const data = JSON.parse(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1));
+
+    return data.table.rows.map((row, index) => {
+        const cells = row.c;
+        return {
+            id: index,
+            number: getCellValue(cells[COLUMNS.NUMBER]),
+            name: getCellValue(cells[COLUMNS.NAME]),
+            rarity: getCellValue(cells[COLUMNS.RARITY]),
+            color: getCellValue(cells[COLUMNS.COLOR]),
+            type: getCellValue(cells[COLUMNS.TYPE]),
+            owned: parseOwned(getCellValue(cells[COLUMNS.OWNED])),
+            quantity: parseInt(getCellValue(cells[COLUMNS.QUANTITY])) || 0,
+            foil: parseFoil(getCellValue(cells[COLUMNS.FOIL])),
+            notes: getCellValue(cells[COLUMNS.NOTES]),
+            imageUrl: getCellValue(cells[COLUMNS.IMAGE_URL])
+        };
+    })
+        .filter(card => card.name) // Filter out empty rows
+        .sort((a, b) => (parseInt(a.number) || 0) - (parseInt(b.number) || 0));
+}
+
+// Storage can be unavailable (private mode, quota), so the cache is best effort
+function readCache() {
+    try {
+        return localStorage.getItem(CACHE_KEY);
+    } catch (error) {
+        return null;
+    }
+}
+
+function writeCache(text) {
+    try {
+        localStorage.setItem(CACHE_KEY, text);
+    } catch (error) {
+        // Ignore: the page works without the cache
     }
 }
 
@@ -268,6 +311,9 @@ function normalizeColor(color) {
     if (!color) return 'Colorless';
     const normalized = color.toUpperCase().trim();
 
+    // Must come first: "COLORLESS" contains an R and would be read as red
+    if (normalized === 'COLORLESS' || normalized === 'INCOLORO') return 'Colorless';
+
     // Check for multicolor (contains multiple color letters or explicit multicolor)
     const colorLetters = ['W', 'U', 'B', 'R', 'G'];
     const foundColors = colorLetters.filter(c => normalized.includes(c));
@@ -288,20 +334,19 @@ function normalizeColor(color) {
 // Render binder
 function renderBinder() {
     const binderGrid = document.getElementById('binder-grid');
-    binderGrid.innerHTML = '';
     binderGrid.classList.toggle('list-view', viewMode === 'list');
+    binderGrid.replaceChildren(...filteredCards.map(getCardElement));
+}
 
-    // Sort cards by number
-    const sortedCards = [...filteredCards].sort((a, b) => {
-        const numA = parseInt(a.number) || 0;
-        const numB = parseInt(b.number) || 0;
-        return numA - numB;
-    });
-
-    sortedCards.forEach(card => {
-        const cardElement = viewMode === 'list' ? createListRow(card) : createCardElement(card);
-        binderGrid.appendChild(cardElement);
-    });
+// Get the element for a card in the current view, building it only once
+function getCardElement(card) {
+    const cache = elementCache[viewMode];
+    let element = cache.get(card.id);
+    if (!element) {
+        element = viewMode === 'list' ? createListRow(card) : createCardElement(card);
+        cache.set(card.id, element);
+    }
+    return element;
 }
 
 // Create card element
@@ -320,13 +365,10 @@ function createCardElement(card) {
 
     // Card image
     const img = document.createElement('img');
-    img.src = getCardImageUrl(card.imageUrl) || 'https://via.placeholder.com/244x340?text=No+Image';
     img.alt = card.name;
-    img.loading = 'lazy';
+    img.loading = 'lazy'; // Must be set before src, or the image loads right away
     img.decoding = 'async';
-    img.onerror = () => {
-        img.src = 'https://via.placeholder.com/244x340?text=No+Image';
-    };
+    setCardImage(img, card.imageUrl);
     div.appendChild(img);
 
     // Foil overlay (for holographic effect)
@@ -378,25 +420,28 @@ function createListRow(card) {
     status.textContent = card.owned ? 'Obtenida' : 'Faltante';
     row.appendChild(status);
 
-    const price = document.createElement('span');
-    price.className = 'row-price';
-    price.textContent = card.priceUsd ? `$${card.priceUsd}` : 'N/A';
-    row.appendChild(price);
-
     return row;
 }
 
-// Prefer higher-res card images when available (e.g. Scryfall URLs)
-function getCardImageUrl(url) {
-    if (!url) return '';
-    let upgraded = String(url);
+// Set an image source, falling back to the placeholder if it is missing or fails
+function setCardImage(img, url) {
+    img.onerror = () => {
+        img.onerror = null;
+        img.src = PLACEHOLDER_IMAGE;
+    };
+    img.src = url || PLACEHOLDER_IMAGE;
+}
 
-    upgraded = upgraded.replace('/small/', '/large/');
-    upgraded = upgraded.replace('/normal/', '/large/');
-    upgraded = upgraded.replace('version=normal', 'version=large');
-    upgraded = upgraded.replace('version=small', 'version=large');
+// Higher-res version of a Scryfall image, used in the card detail
+function getLargeImageUrl(url) {
+    return url.replace(/\/(small|normal)\//, '/large/');
+}
 
-    return upgraded;
+// Back face image for double-faced cards ("Front // Back"), or '' if there is none.
+// Scryfall serves both faces under the same path, changing only front/back.
+function getBackImageUrl(card) {
+    if (!card.name.includes(' // ') || !card.imageUrl.includes('/front/')) return '';
+    return card.imageUrl.replace('/front/', '/back/');
 }
 
 // Get rarity letter
@@ -409,19 +454,15 @@ function getRarityLetter(rarity) {
 function openModal(card) {
     const modal = document.getElementById('card-modal');
 
-    document.getElementById('modal-image').src = card.imageUrl || 'https://via.placeholder.com/244x340?text=No+Image';
+    modalCard = card;
+    showModalImages(card);
+
     document.getElementById('modal-name').textContent = card.name;
     document.getElementById('modal-type').textContent = card.type;
 
     const rarityBadge = document.getElementById('modal-rarity');
     rarityBadge.textContent = card.rarity;
     rarityBadge.className = `rarity-badge ${normalizeRarity(card.rarity).toLowerCase()}`;
-
-    document.getElementById('modal-color').textContent = getColorName(card.color);
-    document.getElementById('modal-mana').textContent = card.manaCost ? `Maná: ${card.manaCost}` : '';
-
-    document.getElementById('modal-price').textContent = card.priceUsd ? `$${card.priceUsd}` : 'N/A';
-    document.getElementById('modal-price-foil').textContent = card.priceFoil ? `$${card.priceFoil}` : 'N/A';
 
     const ownedStatus = document.getElementById('modal-owned-status');
     ownedStatus.textContent = card.owned ? '✓ En tu colección' : '✗ No la tienes';
@@ -435,27 +476,58 @@ function openModal(card) {
     document.body.style.overflow = 'hidden';
 }
 
-// Close modal
-function closeModal() {
-    const modal = document.getElementById('card-modal');
-    modal.classList.add('hidden');
-    document.body.style.overflow = '';
+// Load the card faces and enable flipping when there is a back
+function showModalImages(card) {
+    const flip = document.getElementById('modal-flip');
+    const front = document.getElementById('modal-image');
+    const back = document.getElementById('modal-image-back');
+    const [frontName, backName] = card.name.split(' // ');
+    const backUrl = getBackImageUrl(card);
+
+    setFlipped(false);
+    flip.disabled = !backUrl;
+    front.alt = frontName;
+    setCardImage(front, card.imageUrl);
+    upgradeModalImage(front, card, card.imageUrl);
+
+    if (backUrl) {
+        back.alt = backName;
+        setCardImage(back, backUrl);
+        upgradeModalImage(back, card, backUrl);
+    } else {
+        back.alt = '';
+        back.removeAttribute('src');
+    }
 }
 
-// Get color name
-function getColorName(color) {
-    const colorMap = {
-        'W': 'Blanco',
-        'U': 'Azul',
-        'B': 'Negro',
-        'R': 'Rojo',
-        'G': 'Verde',
-        'Multicolor': 'Multicolor',
-        'Colorless': 'Incoloro'
+// Swap in the high-res image once downloaded, if the card is still open
+function upgradeModalImage(img, card, url) {
+    if (!url) return;
+    const large = new Image();
+    large.onload = () => {
+        if (modalCard === card) img.src = large.src;
     };
+    large.src = getLargeImageUrl(url);
+}
 
-    const normalized = normalizeColor(color);
-    return colorMap[normalized] || color || 'Incoloro';
+function flipModalCard() {
+    setFlipped(!document.getElementById('modal-flip').classList.contains('flipped'));
+}
+
+function setFlipped(flipped) {
+    const flip = document.getElementById('modal-flip');
+    flip.classList.toggle('flipped', flipped);
+    flip.setAttribute('aria-pressed', flipped);
+    document.getElementById('modal-image').setAttribute('aria-hidden', flipped);
+    document.getElementById('modal-image-back').setAttribute('aria-hidden', !flipped);
+    document.getElementById('modal-flip-label').textContent = flipped ? 'Ver frente' : 'Ver reverso';
+}
+
+// Close modal
+function closeModal() {
+    modalCard = null;
+    document.getElementById('card-modal').classList.add('hidden');
+    document.body.style.overflow = '';
 }
 
 // Show/hide loading
