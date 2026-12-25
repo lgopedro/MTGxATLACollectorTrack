@@ -22,6 +22,7 @@ let allCards = [];
 let filteredCards = [];
 let viewMode = 'grid';
 let modalCard = null;
+let copyResetTimer = null;
 
 // Built card elements, reused when filtering or switching views
 const elementCache = { grid: new Map(), list: new Map() };
@@ -56,6 +57,7 @@ function setupEventListeners() {
     document.getElementById('view-list').addEventListener('click', () => setViewMode('list'));
 
     document.getElementById('modal-flip').addEventListener('click', flipModalCard);
+    document.getElementById('modal-copy').addEventListener('click', copyModalName);
 
     // Close modal on outside click
     document.getElementById('card-modal').addEventListener('click', (e) => {
@@ -508,6 +510,7 @@ function openModal(card) {
 
     modalCard = card;
     showModalImages(card);
+    showCopyStatus('');
 
     document.getElementById('modal-name').textContent = card.name;
     document.getElementById('modal-type').textContent = card.type;
@@ -573,6 +576,28 @@ function setFlipped(flipped) {
     document.getElementById('modal-image').setAttribute('aria-hidden', flipped);
     document.getElementById('modal-image-back').setAttribute('aria-hidden', !flipped);
     document.getElementById('modal-flip-label').textContent = flipped ? 'Ver frente' : 'Ver reverso';
+}
+
+// Copy the open card's name to the clipboard
+async function copyModalName() {
+    const card = modalCard;
+    let status = 'Copiado';
+    try {
+        await navigator.clipboard.writeText(card.name);
+    } catch (error) {
+        console.error('Error copying name:', error);
+        status = 'No se pudo copiar';
+    }
+    if (modalCard !== card) return; // Closed or changed meanwhile
+
+    showCopyStatus(status);
+    copyResetTimer = setTimeout(() => showCopyStatus(''), 2000);
+}
+
+function showCopyStatus(status) {
+    clearTimeout(copyResetTimer);
+    document.getElementById('modal-copy').classList.toggle('copied', status === 'Copiado');
+    document.getElementById('modal-copy-status').textContent = status;
 }
 
 // Close modal

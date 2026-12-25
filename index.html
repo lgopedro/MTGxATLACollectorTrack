@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MTG x Avatar: The Last Airbender - Collection Tracker</title>
     <!-- Change ?v= (here and on app.js) with every release, so browsers never mix old and new files -->
-    <link rel="stylesheet" href="styles.css?v=20261225-2">
+    <link rel="stylesheet" href="styles.css?v=20261225-3">
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
     <link rel="preconnect" href="https://cards.scryfall.io">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -170,7 +170,14 @@
                     </span>
                 </button>
                 <div class="modal-info">
-                    <h2 id="modal-name"></h2>
+                    <div class="modal-title">
+                        <h2 id="modal-name"></h2>
+                        <button type="button" id="modal-copy" class="copy-button" aria-label="Copiar nombre" title="Copiar nombre">
+                            <svg class="copy-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg>
+                            <svg class="copied-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+                        </button>
+                        <span id="modal-copy-status" class="copy-status" role="status"></span>
+                    </div>
                     <p id="modal-type"></p>
                     <div class="modal-details">
                         <span id="modal-rarity" class="rarity-badge"></span>
@@ -196,6 +203,6 @@
         </div>
     </footer>
 
-    <script src="app.js?v=20261225-2" defer></script>
+    <script src="app.js?v=20261225-3" defer></script>
 </body>
 </html>

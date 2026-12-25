@@ -1113,11 +1113,73 @@ main {
     flex: 1;
 }
 
+.modal-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+    margin-bottom: 0.5rem;
+    padding-right: 2.5rem; /* Keep clear of the close button */
+}
+
+.copy-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--text-light);
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.copy-button:hover {
+    background: var(--bg-darker);
+}
+
+.copy-button:focus-visible {
+    outline: 3px solid var(--primary-red);
+    outline-offset: 2px;
+}
+
+.copy-button.copied {
+    background: var(--earth-primary);
+    color: var(--text-white);
+}
+
+.copy-button svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.copy-button .copied-icon,
+.copy-button.copied .copy-icon {
+    display: none;
+}
+
+.copy-button.copied .copied-icon {
+    display: block;
+}
+
+.copy-status {
+    color: var(--text-gray);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
 #modal-name {
     font-family: 'Cinzel', serif;
     color: #000000;
-    margin-bottom: 0.5rem;
-    padding-right: 2.5rem; /* Keep clear of the close button */
     font-size: 1.4rem;
 }
 
