@@ -14,7 +14,7 @@ const CACHE_KEY = 'mtgxatla-sheet-v1';
 // Apps Script web app that writes to the sheet (see apps-script/Code.gs).
 // This URL is public; changes also need the key, which is only kept on the user's device.
 // While it is empty the page is read-only.
-const EDIT_URL = '';
+const EDIT_URL = 'https://script.google.com/macros/s/AKfycbzqtwMnsFt1kUHFzdGnkyLzwsgk_XXQHpjpumOdR0yZ2zKkqfsbMeyWBsFXn9FPLKsx8g/exec';
 const EDIT_KEY_STORAGE = 'mtgxatla-edit-key';
 
 const STATUS_LABELS = { owned: 'Obtenida', pending: 'En proceso', missing: 'Faltante' };
