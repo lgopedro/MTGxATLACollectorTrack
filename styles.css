@@ -306,6 +306,39 @@ main {
     border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
+.status-filter {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.4rem;
+    max-width: 560px;
+    margin-bottom: 0.75rem;
+}
+
+.status-button {
+    min-height: 44px;
+    padding: 0.4rem 0.2rem;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-light);
+    font: inherit;
+    font-size: clamp(0.72rem, 3.2vw, 0.9rem);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.status-button[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--primary-red-dark);
+    color: var(--text-white);
+}
+
+.status-button:focus-visible {
+    outline: 3px solid var(--primary-red);
+    outline-offset: 2px;
+}
+
 .filter-controls {
     display: flex;
     flex-wrap: wrap;

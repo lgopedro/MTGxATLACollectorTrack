@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MTG x Avatar: The Last Airbender - Collection Tracker</title>
     <!-- Change ?v= (here and on app.js) with every release, so browsers never mix old and new files -->
-    <link rel="stylesheet" href="styles.css?v=20261225-7">
+    <link rel="stylesheet" href="styles.css?v=20261225-8">
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
     <link rel="preconnect" href="https://cards.scryfall.io">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -91,6 +91,12 @@
 
         <!-- Filter Section -->
         <section id="filters" class="filter-section">
+            <div class="status-filter" role="group" aria-label="Estado">
+                <button type="button" class="status-button" data-status="all" aria-pressed="true">Todas</button>
+                <button type="button" class="status-button" data-status="missing" aria-pressed="false">Faltantes</button>
+                <button type="button" class="status-button" data-status="pending" aria-pressed="false">En proceso</button>
+                <button type="button" class="status-button" data-status="owned" aria-pressed="false">Obtenidas</button>
+            </div>
             <div class="filter-controls">
                 <select id="filter-rarity">
                     <option value="all">Todas las rarezas</option>
@@ -98,22 +104,6 @@
                     <option value="Uncommon">Poco Comunes</option>
                     <option value="Rare">Raras</option>
                     <option value="Mythic">Míticas</option>
-                </select>
-                <select id="filter-owned">
-                    <option value="all">Todas</option>
-                    <option value="owned">Obtenidas</option>
-                    <option value="pending">En proceso</option>
-                    <option value="missing">Faltantes</option>
-                </select>
-                <select id="filter-color">
-                    <option value="all">Todos los colores</option>
-                    <option value="W">Blanco</option>
-                    <option value="U">Azul</option>
-                    <option value="B">Negro</option>
-                    <option value="R">Rojo</option>
-                    <option value="G">Verde</option>
-                    <option value="Multicolor">Multicolor</option>
-                    <option value="Colorless">Incoloro</option>
                 </select>
                 <input type="text" id="search-input" placeholder="Buscar por nombre o número...">
                 <div class="view-toggle" role="group" aria-label="Vista">
@@ -248,6 +238,6 @@
         </div>
     </footer>
 
-    <script src="app.js?v=20261225-7" defer></script>
+    <script src="app.js?v=20261225-8" defer></script>
 </body>
 </html>

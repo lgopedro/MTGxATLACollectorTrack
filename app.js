@@ -2,14 +2,15 @@
 const SPREADSHEET_ID = '1besJUzbnISGH7oHSEEKsVwdXiVlFSZJAGfr4JsorxJM';
 const SHEET_NAME = 'Sheet1'; // Adjust if your sheet has a different name
 
-// Only request the columns the page uses (prices and mana cost are left out)
-const SHEET_QUERY = 'select A,B,C,D,E,K,L,M,N,O';
+// Only request the columns the page uses (prices, color and mana cost are left out)
+const SHEET_QUERY = 'select A,B,C,E,K,L,M,N,O';
 
 // Google Sheets public JSON export URL
 const SHEETS_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&tq=${encodeURIComponent(SHEET_QUERY)}`;
 
-// Last sheet response, kept so repeat visits render without waiting for the network
-const CACHE_KEY = 'mtgxatla-sheet-v1';
+// Last sheet response, kept so repeat visits render without waiting for the network.
+// Change the version when SHEET_QUERY changes, or old copies would be misread.
+const CACHE_KEY = 'mtgxatla-sheet-v2';
 
 // Apps Script web app that writes to the sheet (see apps-script/Code.gs).
 // This URL is public; changes also need the key, which is only kept on the user's device.
@@ -28,6 +29,7 @@ const PLACEHOLDER_IMAGE = 'data:image/svg+xml,' + encodeURIComponent(
 // State
 let allCards = [];
 let filteredCards = [];
+let statusFilter = 'all'; // 'all', 'missing', 'pending' or 'owned'
 let viewMode = 'grid';
 let modalCard = null;
 let copyResetTimer = null;
@@ -43,13 +45,12 @@ const COLUMNS = {
     NUMBER: 0,      // Número
     NAME: 1,        // Nombre
     RARITY: 2,      // Rareza
-    COLOR: 3,       // Color
-    TYPE: 4,        // Tipo
-    OWNED: 5,       // Tengo
-    QUANTITY: 6,    // Cantidad
-    FOIL: 7,        // Foil
-    NOTES: 8,       // Notas
-    IMAGE_URL: 9    // URL Imagen
+    TYPE: 3,        // Tipo
+    OWNED: 4,       // Tengo
+    QUANTITY: 5,    // Cantidad
+    FOIL: 6,        // Foil
+    NOTES: 7,       // Notas
+    IMAGE_URL: 8    // URL Imagen
 };
 
 // Initialize
@@ -61,8 +62,12 @@ document.addEventListener('DOMContentLoaded', () => {
 // Setup event listeners
 function setupEventListeners() {
     document.getElementById('filter-rarity').addEventListener('change', applyFilters);
-    document.getElementById('filter-owned').addEventListener('change', applyFilters);
-    document.getElementById('filter-color').addEventListener('change', applyFilters);
+    document.querySelectorAll('.status-button').forEach(button => {
+        button.addEventListener('click', () => {
+            setStatusFilter(button.dataset.status);
+            applyFilters();
+        });
+    });
     document.getElementById('search-input').addEventListener('input', debounce(applyFilters, 300));
     document.getElementById('clear-filters').addEventListener('click', clearFilters);
     document.getElementById('view-grid').addEventListener('click', () => setViewMode('grid'));
@@ -173,7 +178,6 @@ function parseCards(text) {
             number: getCellValue(cells[COLUMNS.NUMBER]),
             name: getCellValue(cells[COLUMNS.NAME]),
             rarity: getCellValue(cells[COLUMNS.RARITY]),
-            color: getCellValue(cells[COLUMNS.COLOR]),
             type: getCellValue(cells[COLUMNS.TYPE]),
             status,
             owned: status === 'owned',
@@ -300,8 +304,6 @@ function updateRarityCard(rarityClass, stats) {
 // Apply filters
 function applyFilters() {
     const rarityFilter = document.getElementById('filter-rarity').value;
-    const ownedFilter = document.getElementById('filter-owned').value;
-    const colorFilter = document.getElementById('filter-color').value;
     const searchTerm = document.getElementById('search-input').value.toLowerCase().trim();
 
     filteredCards = allCards.filter(card => {
@@ -310,17 +312,9 @@ function applyFilters() {
             return false;
         }
 
-        // Owned filter
-        if (ownedFilter !== 'all' && card.status !== ownedFilter) {
+        // Status filter
+        if (statusFilter !== 'all' && card.status !== statusFilter) {
             return false;
-        }
-
-        // Color filter
-        if (colorFilter !== 'all') {
-            const cardColor = normalizeColor(card.color);
-            if (cardColor !== colorFilter) {
-                return false;
-            }
         }
 
         // Search filter
@@ -345,10 +339,16 @@ function updateFilterNotice() {
     document.getElementById('filter-notice').classList.toggle('hidden', filteredCards.length === allCards.length);
 }
 
-function clearFilters() {
-    ['filter-rarity', 'filter-owned', 'filter-color'].forEach(id => {
-        document.getElementById(id).value = 'all';
+function setStatusFilter(status) {
+    statusFilter = status;
+    document.querySelectorAll('.status-button').forEach(button => {
+        button.setAttribute('aria-pressed', button.dataset.status === status);
     });
+}
+
+function clearFilters() {
+    document.getElementById('filter-rarity').value = 'all';
+    setStatusFilter('all');
     document.getElementById('search-input').value = '';
     applyFilters();
 }
@@ -357,31 +357,6 @@ function clearFilters() {
 function matchesSearch(card, searchTerm) {
     return card.name.toLowerCase().includes(searchTerm)
         || `#${card.number}`.startsWith(searchTerm.startsWith('#') ? searchTerm : `#${searchTerm}`);
-}
-
-// Normalize color
-function normalizeColor(color) {
-    if (!color) return 'Colorless';
-    const normalized = color.toUpperCase().trim();
-
-    // Must come first: "COLORLESS" contains an R and would be read as red
-    if (normalized === 'COLORLESS' || normalized === 'INCOLORO') return 'Colorless';
-
-    // Check for multicolor (contains multiple color letters or explicit multicolor)
-    const colorLetters = ['W', 'U', 'B', 'R', 'G'];
-    const foundColors = colorLetters.filter(c => normalized.includes(c));
-
-    if (foundColors.length > 1) return 'Multicolor';
-    if (foundColors.length === 1) return foundColors[0];
-
-    if (normalized.includes('WHITE') || normalized.includes('BLANCO')) return 'W';
-    if (normalized.includes('BLUE') || normalized.includes('AZUL')) return 'U';
-    if (normalized.includes('BLACK') || normalized.includes('NEGRO')) return 'B';
-    if (normalized.includes('RED') || normalized.includes('ROJO')) return 'R';
-    if (normalized.includes('GREEN') || normalized.includes('VERDE')) return 'G';
-    if (normalized.includes('MULTI')) return 'Multicolor';
-
-    return 'Colorless';
 }
 
 // Render binder
